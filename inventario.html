@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventario de trabajo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #f6f3ef; color: #26221e; padding: 16px; max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  .sub { color: #7a7268; font-size: 14px; margin-bottom: 16px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .toolbar input[type="search"] { flex: 1; min-width: 160px; padding: 12px; border: 1px solid #ddd5ca; border-radius: 12px; font-size: 16px; background: #fff; }
+  button { cursor: pointer; border: none; border-radius: 12px; font-size: 15px; padding: 12px 16px; background: #6f4e37; color: #fff; }
+  button.sec { background: #e9e2d8; color: #26221e; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: #7a7268; margin: 20px 0 8px; }
+  .item { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #e7dfd3; border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+  .item .name { flex: 1; font-size: 16px; }
+  .item .unit { color: #7a7268; font-size: 13px; }
+  .qty { display: flex; align-items: center; gap: 6px; }
+  .qty button { width: 40px; height: 40px; padding: 0; font-size: 20px; border-radius: 10px; background: #efe8dd; color: #26221e; }
+  .qty .num { min-width: 52px; text-align: center; font-size: 18px; font-weight: 700; padding: 8px 2px; border-radius: 8px; }
+  .qty .num:active { background: #efe8dd; }
+  .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+  .out { background: #fde3e3; color: #b3261e; }
+  .low { background: #fdf0d5; color: #8a5a00; }
+  .del { background: none; color: #b3261e; padding: 8px; font-size: 18px; }
+  .addbox { background: #fff; border: 1px dashed #cbbfa9; border-radius: 14px; padding: 14px; margin-top: 24px; }
+  .addbox input, .addbox select { width: 100%; padding: 12px; margin-bottom: 8px; border: 1px solid #ddd5ca; border-radius: 10px; font-size: 16px; background: #fff; }
+  .addbox button { width: 100%; }
+  .msg { text-align: center; color: #6f4e37; font-weight: 600; min-height: 22px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>Inventario de trabajo</h1>
+<p class="sub">Toca el número para escribir la cantidad exacta. Todo se guarda en este teléfono.</p>
+<div class="toolbar">
+  <input type="search" id="buscar" placeholder="Buscar artículo…">
+  <button id="copiar">Copiar lista</button>
+  <button class="sec" id="faltantes">Solo faltantes</button>
+</div>
+<div id="lista"></div>
+<div class="addbox">
+  <h2 style="margin-top:0">Agregar artículo</h2>
+  <input id="nuevoNombre" placeholder="Nombre del artículo">
+  <select id="nuevaCategoria"></select>
+  <input id="nuevaCantidad" type="number" min="0" value="0" placeholder="Cantidad">
+  <button id="agregar">Agregar</button>
+</div>
+<p class="msg" id="msg"></p>
+<script>
+const SEMILLA = [
+  ["Sabores/bases", [["Smor",2],["Matcha",1],["Hershey's",1],["Abuelita",0],["Carlos V",0],["Oreo",6],["Horchata",0]]],
+  ["Leches", [["Deslactosada",24],["Entera",24],["Lateada",4],["Almendra",18]]],
+  ["Café", [["Cafris",9],["Café regular",8],["Café descafeinado",3]]],
+  ["Vasos y tapas", [["Vaso jumbo caliente",400],["Vaso jumbo frío",450],["Vaso mediano caliente",300],["Vaso mediano frío",500],["Manga caliente",250],["Tapa caliente",650],["Tapa frío",950],["Tapa domo",600],["Tapa mega jumbo",90]]],
+  ["Jarabes", [["Jarabe crema irlandesa",4],["Jarabe caramelo",7],["Jarabe avellana",11],["Jarabe de chocolate",2],["Jarabe vainilla",2]]],
+  ["Otros", [["Té chai",1],["Canela en polvo",1],["Servilletas",8],["Chocolate blanco",3],["Caramelo toffee",2],["Azúcar regular",1,"caja"],["Splenda",1,"caja"],["Mascabada",1,"caja"],["Stevia",1,"caja"]]]
+];
+const CLAVE = "inventario-trabajo-v1";
+let datos;
+try { datos = JSON.parse(localStorage.getItem(CLAVE)) || null; } catch(e) { datos = null; }
+if (!datos) {
+  datos = SEMILLA.map(([cat, items]) => ({ categoria: cat, articulos: items.map(([n,c,u]) => ({ nombre:n, cantidad:c, unidad:u||"" })) }));
+  guardar();
+}
+let soloFaltantes = false;
+function guardar(){ localStorage.setItem(CLAVE, JSON.stringify(datos)); }
+function aviso(t){ const m=document.getElementById("msg"); m.textContent=t; setTimeout(()=>m.textContent="",2500); }
+function render(){
+  const q = document.getElementById("buscar").value.trim().toLowerCase();
+  const cont = document.getElementById("lista"); cont.innerHTML = "";
+  datos.forEach((grupo, gi) => {
+    const visibles = grupo.articulos.map((a,ai)=>({a,ai})).filter(({a}) =>
+      (!q || a.nombre.toLowerCase().includes(q)) && (!soloFaltantes || a.cantidad <= 3));
+    if (!visibles.length) return;
+    const h = document.createElement("h2"); h.textContent = grupo.categoria; cont.appendChild(h);
+    visibles.forEach(({a, ai}) => {
+      const row = document.createElement("div"); row.className = "item";
+      const badge = a.cantidad === 0 ? '<span class="badge out">Agotado</span>' : (a.cantidad <= 3 ? '<span class="badge low">Bajo</span>' : "");
+      row.innerHTML = `<div class="name">${a.nombre} ${a.unidad?`<span class="unit">(${a.unidad})</span>`:""} ${badge}</div>
+        <div class="qty"><button data-d="-1">−</button><span class="num">${a.cantidad}</span><button data-d="1">+</button></div>
+        <button class="del" title="Eliminar">✕</button>`;
+      row.querySelectorAll(".qty button").forEach(b => b.onclick = () => {
+        a.cantidad = Math.max(0, a.cantidad + Number(b.dataset.d)); guardar(); render();
+      });
+      row.querySelector(".num").onclick = () => {
+        const v = prompt("Cantidad exacta de " + a.nombre + ":", a.cantidad);
+        if (v !== null && v.trim() !== "" && !isNaN(Number(v))) { a.cantidad = Math.max(0, Math.floor(Number(v))); guardar(); render(); }
+      };
+      row.querySelector(".del").onclick = () => {
+        if (confirm("¿Eliminar " + a.nombre + " del inventario?")) { grupo.articulos.splice(ai,1); guardar(); render(); }
+      };
+      cont.appendChild(row);
+    });
+  });
+  const sel = document.getElementById("nuevaCategoria");
+  sel.innerHTML = datos.map(g => `<option>${g.categoria}</option>`).join("");
+}
+document.getElementById("buscar").oninput = render;
+document.getElementById("faltantes").onclick = (e) => { soloFaltantes = !soloFaltantes; e.target.textContent = soloFaltantes ? "Ver todo" : "Solo faltantes"; render(); };
+document.getElementById("agregar").onclick = () => {
+  const nombre = document.getElementById("nuevoNombre").value.trim();
+  const cat = document.getElementById("nuevaCategoria").value;
+  const cant = Math.max(0, Math.floor(Number(document.getElementById("nuevaCantidad").value) || 0));
+  if (!nombre) { aviso("Escribe el nombre del artículo"); return; }
+  datos.find(g => g.categoria === cat).articulos.push({ nombre, cantidad: cant, unidad: "" });
+  document.getElementById("nuevoNombre").value = ""; document.getElementById("nuevaCantidad").value = 0;
+  guardar(); render(); aviso("Artículo agregado");
+};
+document.getElementById("copiar").onclick = async () => {
+  const texto = "Inventario de trabajo\n" + datos.map(g =>
+    "\n" + g.categoria + ":\n" + g.articulos.map(a => `- ${a.nombre}: ${a.cantidad}${a.unidad ? " " + a.unidad : ""}`).join("\n")
+  ).join("\n");
+  try { await navigator.clipboard.writeText(texto); aviso("¡Lista copiada!"); }
+  catch(e) { prompt("Copia tu lista:", texto); }
+};
+render();
+</script>
+</body>
+</html>
